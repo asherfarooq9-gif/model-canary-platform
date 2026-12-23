@@ -18,6 +18,7 @@ from prometheus_client import Counter, Gauge, Histogram
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from canary.features import Features
+from canary.loops import repeat
 from canary.model_server import ModelReply
 from canary.routing import is_canary_user
 from canary.settings import GatewaySettings
@@ -175,13 +176,17 @@ class Gateway:
         self._background.add(task)
         task.add_done_callback(self._background.discard)
 
-    async def _flush(self) -> None:
+    async def flush(self) -> None:
         """Save one batch. After a failure the batch stays in memory; saving it twice is harmless."""
         while len(self._unsaved) < BATCH and not self._queue.empty():
             self._unsaved.append(self._queue.get_nowait())
         if self._unsaved:
             await self.store.add_comparisons(self._unsaved)
             self._unsaved = []
+
+    async def close(self) -> None:
+        await self._client.aclose()
+        await self.store.close()
 
     async def drain(self) -> None:
         """Before shutdown: let open comparisons finish and save what is left, with bounded retries."""
@@ -190,7 +195,7 @@ class Gateway:
         failures = 0
         while self._unsaved or not self._queue.empty():
             try:
-                await self._flush()
+                await self.flush()
             except DATABASE_ERRORS:
                 failures += 1
                 if failures == DRAIN_ATTEMPTS:
@@ -199,16 +204,6 @@ class Gateway:
                     log.exception("evidence lost at shutdown", extra={"fields": {"rows": lost}})
                     return
                 await asyncio.sleep(0.05 * 2**failures)
-
-    async def repeat(self, work: Literal["refresh", "flush"], every_s: float) -> None:
-        action = self.refresh if work == "refresh" else self._flush
-        while True:
-            try:
-                await action()
-            except DATABASE_ERRORS as error:
-                fields = {"work": work, "error": type(error).__name__}
-                log.warning("database unavailable, will retry", extra={"fields": fields})
-            await asyncio.sleep(every_s)
 
 
 def create_app(gateway: Gateway) -> FastAPI:
@@ -221,15 +216,14 @@ def create_app(gateway: Gateway) -> FastAPI:
                 await gateway.refresh()
             except DATABASE_ERRORS:
                 log.warning("database not reachable yet, staying unready")
-            loops = [
-                asyncio.create_task(gateway.repeat("refresh", settings.tick_s)),
-                asyncio.create_task(gateway.repeat("flush", FLUSH_S)),
-            ]
-            yield
-            for loop in loops:
-                loop.cancel()
-            await asyncio.gather(*loops, return_exceptions=True)
+            stop = asyncio.Event()
+            async with asyncio.TaskGroup() as loops:
+                loops.create_task(repeat(gateway.refresh, settings.tick_s, stop))
+                loops.create_task(repeat(gateway.flush, FLUSH_S, stop))
+                yield
+                stop.set()
             await gateway.drain()
+            await gateway.close()
 
     app = FastAPI(title="canary-gateway", lifespan=lifespan)
     app.add_middleware(BodyLimit)

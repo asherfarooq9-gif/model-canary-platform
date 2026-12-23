@@ -66,6 +66,7 @@ def metrics_server(port: int) -> Iterator[None]:
         yield
     finally:
         server.shutdown()
+        server.server_close()
         thread.join()
 
 

@@ -15,6 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from prometheus_client import Counter, Gauge
 from pydantic import BaseModel, ConfigDict
 
+from canary.loops import repeat
 from canary.policy import Policy, decide
 from canary.settings import ControllerSettings
 from canary.store import DATABASE_ERRORS, Rollout, RolloutConflict, Store
@@ -48,6 +49,8 @@ class Controller:
         self.last_loop = time.monotonic()
 
     async def tick(self) -> None:
+        """One round. If it fails, no heartbeat is sent, so gateways drop the canary by themselves."""
+        self.last_loop = time.monotonic()
         rollout = (await self.store.routing()).rollout
         if rollout:
             await self._judge(rollout)
@@ -64,17 +67,6 @@ class Controller:
         ACTIONS.labels(decision.action, decision.reason).inc()
         fields = {"rollout": rollout.id, "canary": rollout.canary_version, **asdict(decision)}
         log.info("release action", extra={"fields": fields})
-
-    async def run(self) -> None:
-        """Repeat forever. A failed tick sends no heartbeat, so gateways drop the canary."""
-        while True:
-            self.last_loop = time.monotonic()
-            try:
-                await self.tick()
-            except DATABASE_ERRORS as error:
-                fields = {"error": type(error).__name__}
-                log.warning("tick failed, will retry", extra={"fields": fields})
-            await asyncio.sleep(self.settings.tick_s)
 
     async def prepare(self) -> None:
         """Create the tables, waiting for a database that is still starting."""
@@ -98,10 +90,12 @@ def create_app(controller: Controller) -> FastAPI:
         with metrics_server(settings.metrics_port):
             await asyncio.wait_for(controller.prepare(), timeout=STUCK_AFTER_S)
             app.state.is_ready = True
-            loop = asyncio.create_task(controller.run())
-            yield
-            loop.cancel()
-            await asyncio.gather(loop, return_exceptions=True)
+            stop = asyncio.Event()
+            async with asyncio.TaskGroup() as loops:
+                loops.create_task(repeat(controller.tick, settings.tick_s, stop))
+                yield
+                stop.set()
+            await store.close()
 
     app = FastAPI(title="canary-controller", lifespan=lifespan)
     app.add_middleware(BodyLimit)

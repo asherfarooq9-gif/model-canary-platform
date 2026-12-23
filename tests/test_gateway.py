@@ -10,6 +10,7 @@ from pydantic import SecretStr
 from sqlalchemy.exc import OperationalError
 
 from canary.gateway import Gateway, create_app
+from canary.loops import repeat
 from canary.policy import Policy
 from canary.settings import GatewaySettings
 from canary.store import Comparison, Store
@@ -206,6 +207,54 @@ async def test_evidence_is_kept_while_the_database_is_down(
     await gateway.predict("u1", FEATURES)
     await gateway.drain()
     assert (await store.evidence(rollout)).stage_samples == 1
+
+
+async def test_shutdown_gives_up_on_a_dead_database_instead_of_hanging(
+    build: Build, store: Store, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    await store.start_rollout("v2", SHADOW)
+    gateway = build()
+    await gateway.refresh()
+
+    async def dead(rows: list[Comparison]) -> None:
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(store, "add_comparisons", dead)
+    await gateway.predict("u1", FEATURES)
+    await asyncio.wait_for(gateway.drain(), timeout=5)
+    assert "evidence lost at shutdown" in caplog.text
+
+
+async def test_background_loop_outlives_a_database_outage(
+    build: Build, store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gateway = build()
+    working = store.routing
+
+    async def dead() -> None:
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(store, "routing", dead)
+    stop = asyncio.Event()
+    loop = asyncio.create_task(repeat(gateway.refresh, 0.01, stop))
+    await asyncio.sleep(0.05)
+    assert not gateway.is_ready
+    monkeypatch.setattr(store, "routing", working)
+    await asyncio.sleep(0.1)
+    stop.set()
+    await asyncio.wait_for(loop, timeout=5)
+    assert gateway.is_ready
+
+
+async def test_label_is_not_lost_silently_when_the_database_is_down(
+    http: httpx2.AsyncClient, store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def dead(prediction_id: str, label: int) -> bool:
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(store, "add_label", dead)
+    reply = await http.post("/v1/feedback", json={"prediction_id": "0" * 32, "label": 1})
+    assert (reply.status_code, reply.headers["retry-after"]) == (503, "1")
 
 
 async def test_a_full_queue_drops_evidence_and_not_requests(

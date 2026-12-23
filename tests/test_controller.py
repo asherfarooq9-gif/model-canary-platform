@@ -8,6 +8,7 @@ from pydantic import SecretStr
 from sqlalchemy.exc import OperationalError
 
 from canary.controller import Controller, create_app
+from canary.loops import repeat
 from canary.policy import Policy
 from canary.settings import ControllerSettings
 from canary.store import Comparison, Store
@@ -89,12 +90,14 @@ async def test_loop_survives_a_database_outage(
         raise OperationalError("select", {}, Exception("database down"))
 
     monkeypatch.setattr(store, "routing", broken)
-    task = asyncio.create_task(controller.run())
+    stop = asyncio.Event()
+    task = asyncio.create_task(repeat(controller.tick, 0.01, stop))
     await asyncio.sleep(0.05)
     monkeypatch.setattr(store, "routing", working)
     before = (await working()).heartbeat
     await asyncio.sleep(0.1)
-    task.cancel()
+    stop.set()
+    await asyncio.wait_for(task, timeout=5)
     assert (await working()).heartbeat > before
 
 
