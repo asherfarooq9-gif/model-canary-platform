@@ -1,0 +1,4 @@
+# Every exception has a reason. Anything else that the scanner finds fails CI.
+quiet: true
+compact: true
+skip-check: []
