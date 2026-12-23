@@ -1,0 +1,106 @@
+{
+  "stack": "kind",
+  "control": true,
+  "seed": 396892597,
+  "as_expected": true,
+  "claims": {
+    "bad_model_rolled_back": false,
+    "bad_model_had_really_served_users": true,
+    "bad_model_release_failed_no_request": true,
+    "crashed_canary_rolled_back": true,
+    "canary_crash_hidden_from_users": false
+  },
+  "scenarios": {
+    "bad_model": {
+      "canary": "v3",
+      "status": "promoted",
+      "reason": "quality_acceptable",
+      "seconds_to_decision": 38.1,
+      "stable_afterwards": "v3",
+      "user_requests": 1764,
+      "failed_user_requests": 0,
+      "statuses": {
+        "200": 1764
+      },
+      "served_by_until_settled": {
+        "stable": 1414,
+        "canary": 230
+      },
+      "versions_after_settling": {
+        "v3": 120
+      },
+      "labels_lost": 0,
+      "latency_ms": {
+        "p50": 4.7,
+        "p95": 8.4,
+        "p99": 12.5
+      },
+      "requests_per_second": 40.0,
+      "steps": [
+        {
+          "action": "start"
+        },
+        {
+          "action": "advance",
+          "reason": "stage_healthy",
+          "pairs": 109,
+          "mean_gain": -0.03211009174311927,
+          "stage": 0
+        },
+        {
+          "action": "advance",
+          "reason": "stage_healthy",
+          "pairs": 1207,
+          "mean_gain": -0.023612261806130904,
+          "stage": 1
+        },
+        {
+          "action": "promote",
+          "reason": "quality_acceptable",
+          "pairs": 1451,
+          "mean_gain": -0.02377670572019297,
+          "stage": 2
+        }
+      ]
+    },
+    "canary_crash": {
+      "canary": "v2",
+      "status": "rolled_back",
+      "reason": "errors",
+      "seconds_to_decision": 12.1,
+      "stable_afterwards": "v1",
+      "user_requests": 723,
+      "failed_user_requests": 20,
+      "statuses": {
+        "200": 703,
+        "503": 20
+      },
+      "served_by_until_settled": {
+        "stable": 370,
+        "canary": 213
+      },
+      "versions_after_settling": {
+        "v1": 120
+      },
+      "labels_lost": 0,
+      "latency_ms": {
+        "p50": 5.2,
+        "p95": 15.5,
+        "p99": 1004.5
+      },
+      "requests_per_second": 38.7,
+      "steps": [
+        {
+          "action": "start"
+        },
+        {
+          "action": "rollback",
+          "reason": "errors",
+          "pairs": 409,
+          "mean_gain": 0.028117359413202935,
+          "stage": 0
+        }
+      ]
+    }
+  }
+}
