@@ -6,6 +6,10 @@ resource "aws_kms_key" "main" {
 }
 
 data "aws_iam_policy_document" "kms" {
+  # In a key policy "*" means this one key, and the account statement is the AWS default that keeps the key manageable.
+  #checkov:skip=CKV_AWS_109:key policy, "*" is only this key
+  #checkov:skip=CKV_AWS_111:key policy, "*" is only this key
+  #checkov:skip=CKV_AWS_356:key policy, "*" is only this key
   # Without this statement nobody, including administrators, could manage the key. Access is then given by IAM.
   statement {
     sid       = "AccountAdministration"

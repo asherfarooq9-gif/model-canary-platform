@@ -57,3 +57,12 @@ variable "github_repository" {
   type        = string
   default     = "asherfarooq9-gif/model-canary-platform"
 }
+
+variable "cluster_admin_arn" {
+  description = "IAM role that administers the cluster. Nobody else gets in, not even the creator."
+  type        = string
+  validation {
+    condition     = can(regex("^arn:[^:]+:iam::[0-9]{12}:role/", var.cluster_admin_arn))
+    error_message = "Give the ARN of an IAM role."
+  }
+}
