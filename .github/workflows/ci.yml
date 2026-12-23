@@ -87,7 +87,8 @@ jobs:
         run: |
           helm lint --strict deploy/helm --set image.tag=ci
           mkdir -p out
-          helm template canary deploy/helm -n canary --set image.tag=ci > out/production.yaml
+          digest="sha256:$(printf example | sha256sum | cut -d" " -f1)"
+          helm template canary deploy/helm -n canary --set image.digest="$digest" > out/production.yaml
           helm template canary deploy/helm -n canary --set image.tag=ci -f deploy/kind/values.yaml > out/kind.yaml
       - name: Terraform format and validate (never applied)
         working-directory: deploy/terraform

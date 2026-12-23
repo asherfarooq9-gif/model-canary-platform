@@ -1,4 +1,10 @@
 # Every exception has a reason. Anything else that the scanner finds fails CI.
 quiet: true
 compact: true
-skip-check: []
+skip-check:
+  # Helm adds the namespace while installing, so the rendered file cannot show it.
+  - CKV_K8S_21
+  # The image is named by its digest, which always means the same bytes. Pulling it again changes nothing.
+  - CKV_K8S_15
+  # Accepted: the services read their settings from environment variables. Files would be a bit safer.
+  - CKV_K8S_35
