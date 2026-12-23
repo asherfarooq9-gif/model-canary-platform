@@ -1,0 +1,119 @@
+{
+  "settings": {
+    "runs": 4000,
+    "alpha": 0.05,
+    "margin": 0.01,
+    "max_labels": 10000,
+    "look_every": 50,
+    "seed": 7
+  },
+  "true_gain_per_decision": {
+    "clearly_worse_like_v3": -0.0327,
+    "just_unacceptable": -0.01,
+    "same_quality": 0.0,
+    "better_like_v2": 0.0261
+  },
+  "peeking": {
+    "clearly_worse_like_v3": {
+      "ours": {
+        "promoted": 0.0,
+        "rolled_back_worse": 1.0,
+        "undecided": 0.0,
+        "median_labels": 900.0
+      },
+      "naive_peeking": {
+        "promoted": 0.032,
+        "rolled_back_worse": 0.968,
+        "undecided": 0.0,
+        "median_labels": 250.0
+      },
+      "one_look": {
+        "promoted": 0.0,
+        "rolled_back_worse": 1.0,
+        "undecided": 0.0,
+        "median_labels": 10000.0
+      }
+    },
+    "just_unacceptable": {
+      "ours": {
+        "promoted": 0.0192,
+        "rolled_back_worse": 0.0198,
+        "undecided": 0.961,
+        "median_labels": 10000.0
+      },
+      "naive_peeking": {
+        "promoted": 0.3595,
+        "rolled_back_worse": 0.313,
+        "undecided": 0.3275,
+        "median_labels": 1700.0
+      },
+      "one_look": {
+        "promoted": 0.0565,
+        "rolled_back_worse": 0.0558,
+        "undecided": 0.8878,
+        "median_labels": 10000.0
+      }
+    },
+    "same_quality": {
+      "ours": {
+        "promoted": 0.8858,
+        "rolled_back_worse": 0.0013,
+        "undecided": 0.113,
+        "median_labels": 4600.0
+      },
+      "naive_peeking": {
+        "promoted": 0.9237,
+        "rolled_back_worse": 0.0727,
+        "undecided": 0.0035,
+        "median_labels": 550.0
+      },
+      "one_look": {
+        "promoted": 0.988,
+        "rolled_back_worse": 0.0,
+        "undecided": 0.012,
+        "median_labels": 10000.0
+      }
+    },
+    "better_like_v2": {
+      "ours": {
+        "promoted": 1.0,
+        "rolled_back_worse": 0.0,
+        "undecided": 0.0,
+        "median_labels": 450.0
+      },
+      "naive_peeking": {
+        "promoted": 0.9942,
+        "rolled_back_worse": 0.0057,
+        "undecided": 0.0,
+        "median_labels": 150.0
+      },
+      "one_look": {
+        "promoted": 1.0,
+        "rolled_back_worse": 0.0,
+        "undecided": 0.0,
+        "median_labels": 10000.0
+      }
+    }
+  },
+  "holdout_in_random_order": {
+    "v2": {
+      "runs": 1000,
+      "promoted": 1.0,
+      "rolled_back_worse": 0.0,
+      "undecided": 0.0,
+      "median_labels": 500.0
+    },
+    "v3": {
+      "runs": 1000,
+      "promoted": 0.0,
+      "rolled_back_worse": 1.0,
+      "undecided": 0.0,
+      "median_labels": 1750.0
+    }
+  },
+  "guardrail_false_alarm_share": {
+    "requests_per_release": 5000,
+    "errors_when_both_fail_0.5_percent": 0.03,
+    "latency_when_both_slow_5_percent": 0.0
+  }
+}
