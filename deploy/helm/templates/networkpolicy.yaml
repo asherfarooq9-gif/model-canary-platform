@@ -1,0 +1,95 @@
+{{- $me := printf "app.kubernetes.io/instance: %s" .Release.Name }}
+{{- $dns := `
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]` }}
+# Nothing may talk to, or from, any pod of this release unless a policy below allows it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-default-deny
+spec:
+  podSelector: { matchLabels: { {{ $me }} } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespace }} } }
+      ports: [{ port: metrics }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-model
+spec:
+  podSelector: { matchLabels: { {{ $me }}, app.kubernetes.io/component: model } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { {{ $me }}, app.kubernetes.io/component: gateway } }
+      ports: [{ port: http }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-gateway
+spec:
+  podSelector: { matchLabels: { {{ $me }}, app.kubernetes.io/component: gateway } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: http }]  # the public API
+  egress:
+    - to:
+        - podSelector: { matchLabels: { {{ $me }}, app.kubernetes.io/component: model } }
+      ports: [{ port: http }]
+    {{- $dns }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-controller
+spec:
+  podSelector: { matchLabels: { {{ $me }}, app.kubernetes.io/component: controller } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { canary/operator: "true" } }
+      ports: [{ port: http }]
+  egress:
+    {{- $dns }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-to-database
+spec:
+  podSelector:
+    matchLabels: { {{ $me }} }
+    matchExpressions:
+      - { key: app.kubernetes.io/component, operator: In, values: [gateway, controller] }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        {{- if .Values.postgres.enabled }}
+        - podSelector: { matchLabels: { {{ $me }}, app.kubernetes.io/component: postgres } }
+        {{- else }}
+        - ipBlock: { cidr: {{ .Values.networkPolicy.databaseCidr }} }
+        {{- end }}
+      ports: [{ port: 5432 }]
+{{- if .Values.postgres.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-postgres
+spec:
+  podSelector: { matchLabels: { {{ $me }}, app.kubernetes.io/component: postgres } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { {{ $me }} }
+            matchExpressions:
+              - { key: app.kubernetes.io/component, operator: In, values: [gateway, controller] }
+      ports: [{ port: 5432 }]
+{{- end }}

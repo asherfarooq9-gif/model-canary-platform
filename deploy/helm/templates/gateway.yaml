@@ -1,0 +1,55 @@
+{{- $name := printf "%s-gateway" .Release.Name }}
+{{- $selector := printf "app.kubernetes.io/instance: %s\napp.kubernetes.io/component: gateway" .Release.Name }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "canary.labels" . | nindent 4 }}
+spec:
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: {{- $selector | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- $selector | nindent 8 }}
+    spec:
+      {{- include "canary.podSecurity" . | nindent 6 }}
+      serviceAccountName: {{ .Release.Name }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- $selector | nindent 14 }}
+      containers:
+        - name: gateway
+          args: ["canary.gateway:from_env"]
+          env:
+            - { name: MODEL_URLS, value: {{ include "canary.modelUrls" . | quote }} }
+            - { name: CANARY_FALLBACK_ENABLED, value: {{ .Values.gateway.canaryFallback | quote }} }
+            {{- range $key := list "DATABASE_URL" "USER_API_KEY" }}
+            {{- include "canary.secretEnv" (dict "key" $key "secret" $.Values.existingSecret) | nindent 12 }}
+            {{- end }}
+          resources: {{- toYaml .Values.gateway.resources | nindent 12 }}
+          {{- include "canary.appContainer" . | nindent 10 }}
+      volumes:
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "canary.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.gateway.service.type }}
+  selector: {{- $selector | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      {{- with .Values.gateway.service.nodePort }}
+      nodePort: {{ . }}
+      {{- end }}
+---
+{{ include "canary.scaling" (dict "root" . "name" $name "size" .Values.gateway "selector" $selector) }}

@@ -1,0 +1,11 @@
+# A 4-CPU CI machine: everything on one node, small requests, bundled database.
+models: [v1, v2, v3]   # v3 carries the planted mistake
+model:
+  minReplicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+gateway:
+  resources:
+    requests: { cpu: 100m, memory: 160Mi }
+  service: { type: NodePort, nodePort: 30080 }
+postgres: { enabled: true }

@@ -1,0 +1,49 @@
+{{- range $version := .Values.models }}
+{{- $name := printf "%s-model-%s" $.Release.Name $version }}
+{{- $selector := printf "app.kubernetes.io/instance: %s\napp.kubernetes.io/component: model\ncanary/model: %s" $.Release.Name ($version | quote) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "canary.labels" $ | nindent 4 }}
+spec:
+  # No `replicas`: the autoscaler owns the count.
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: {{- $selector | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- $selector | nindent 8 }}
+    spec:
+      {{- include "canary.podSecurity" $ | nindent 6 }}
+      serviceAccountName: {{ $.Release.Name }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- $selector | nindent 14 }}
+      containers:
+        - name: model
+          args: ["canary.model_server:from_env"]
+          env:
+            - { name: MODEL_VERSION, value: {{ $version | quote }} }
+          resources: {{- toYaml $.Values.model.resources | nindent 12 }}
+          {{- include "canary.appContainer" $ | nindent 10 }}
+      volumes:
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "canary.labels" $ | nindent 4 }}
+spec:
+  selector: {{- $selector | nindent 4 }}
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+{{ include "canary.scaling" (dict "root" $ "name" $name "size" $.Values.model "selector" $selector) }}
+{{- end }}

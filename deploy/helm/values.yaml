@@ -1,0 +1,53 @@
+# Production-shaped defaults. deploy/kind/values.yaml holds the small test overrides.
+image:
+  repository: model-canary-platform
+  tag: ""        # required: a commit SHA, or use digest
+  digest: ""     # sha256:... wins over the tag
+
+# Must exist before installing. Keys: USER_API_KEY, ADMIN_API_KEY, DATABASE_URL (and POSTGRES_PASSWORD for the
+# bundled database). The chart never creates it, so no secret ends up in Helm values or release history.
+existingSecret: canary-secrets
+
+# Every version listed here is running. Promotion and rollback only change who receives traffic,
+# so going back never waits for a pod to start.
+initialStable: v1
+models: [v1, v2]
+
+model:
+  minReplicas: 2
+  maxReplicas: 6
+  resources:
+    requests: { cpu: 200m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
+gateway:
+  minReplicas: 2
+  maxReplicas: 10
+  canaryFallback: true   # false exists only for the control experiment in CI
+  resources:
+    requests: { cpu: 250m, memory: 192Mi }
+    limits: { cpu: "1", memory: 384Mi }
+  service:
+    type: ClusterIP
+    nodePort: null
+
+controller:
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { cpu: 500m, memory: 384Mi }
+
+autoscaling:
+  targetCpuPercent: 70
+
+# A single database pod for tests. In production set enabled: false and point DATABASE_URL at a managed database.
+postgres:
+  enabled: false
+  image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+  storage: 1Gi
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
+networkPolicy:
+  databaseCidr: 10.0.0.0/16     # where the managed database lives, used when postgres.enabled is false
+  monitoringNamespace: monitoring

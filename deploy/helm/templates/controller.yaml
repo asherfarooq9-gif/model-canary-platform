@@ -1,0 +1,48 @@
+{{- $selector := printf "app.kubernetes.io/instance: %s\napp.kubernetes.io/component: controller" .Release.Name }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "canary.labels" . | nindent 4 }}
+automountServiceAccountToken: false  # nothing here talks to the Kubernetes API
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-controller
+  labels: {{- include "canary.labels" . | nindent 4 }}
+spec:
+  # One is enough: while it is away, gateways drop the canary by themselves. Two would also be safe,
+  # because every change is a compare-and-swap in the database.
+  replicas: 1
+  selector:
+    matchLabels: {{- $selector | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- $selector | nindent 8 }}
+    spec:
+      {{- include "canary.podSecurity" . | nindent 6 }}
+      serviceAccountName: {{ .Release.Name }}
+      containers:
+        - name: controller
+          args: ["canary.controller:from_env"]
+          env:
+            - { name: MODEL_URLS, value: {{ include "canary.modelUrls" . | quote }} }
+            - { name: INITIAL_STABLE, value: {{ .Values.initialStable | quote }} }
+            {{- range $key := list "DATABASE_URL" "ADMIN_API_KEY" }}
+            {{- include "canary.secretEnv" (dict "key" $key "secret" $.Values.existingSecret) | nindent 12 }}
+            {{- end }}
+          resources: {{- toYaml .Values.controller.resources | nindent 12 }}
+          {{- include "canary.appContainer" . | nindent 10 }}
+      volumes:
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-controller
+  labels: {{- include "canary.labels" . | nindent 4 }}
+spec:
+  selector: {{- $selector | nindent 4 }}
+  ports:
+    - { name: http, port: 80, targetPort: http }
