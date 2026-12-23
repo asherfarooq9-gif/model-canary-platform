@@ -4,6 +4,7 @@ Start with: uvicorn --factory canary.gateway:from_env
 """
 
 import asyncio
+import collections
 import logging
 import time
 import uuid
@@ -23,7 +24,7 @@ from canary.model_server import ModelReply
 from canary.routing import is_canary_user
 from canary.settings import GatewaySettings
 from canary.store import DATABASE_ERRORS, Comparison, Rollout, Routing, Store
-from canary.web import BodyLimit, metrics_server, require_key, setup_logging
+from canary.web import BodyLimit, handle_database_errors, metrics_server, require_key, setup_logging
 
 log = logging.getLogger("gateway")
 
@@ -76,6 +77,9 @@ class Gateway:
         self._background: set[asyncio.Task[None]] = set()
         self._queue: asyncio.Queue[Comparison] = asyncio.Queue(settings.max_queue)
         self._unsaved: list[Comparison] = []
+        self._lost: collections.Counter[str] = (
+            collections.Counter()
+        )  # rollout -> dropped comparisons, not saved yet
 
     @property
     def is_ready(self) -> bool:
@@ -119,7 +123,7 @@ class Gateway:
         """Ask both models at once. The user waits only for the one that serves them."""
         serve_canary = is_canary_user(user_id, rollout.id, rollout.weight)
         if not serve_canary and len(self._background) >= self.settings.max_background:
-            DROPPED.labels("busy").inc()
+            self._lose(rollout.id, "busy")
             return await self._ask_stable(stable, features), "stable"
         versions = [stable, rollout.canary_version]
         if int(prediction_id[-1], 16) % 2:  # random order, or the second model always looks a bit slower
@@ -172,7 +176,12 @@ class Gateway:
         try:
             self._queue.put_nowait(comparison)
         except asyncio.QueueFull:
-            DROPPED.labels("queue_full").inc()
+            self._lose(rollout.id, "queue_full")
+
+    def _lose(self, rollout_id: str, reason: str) -> None:
+        """The controller must know how much it cannot see, so losses are saved like other evidence."""
+        DROPPED.labels(reason).inc()
+        self._lost[rollout_id] += 1
 
     def _spawn(self, work: Coroutine[Any, Any, None]) -> None:
         task = asyncio.create_task(work)
@@ -186,6 +195,13 @@ class Gateway:
         if self._unsaved:
             await self.store.add_comparisons(self._unsaved)
             self._unsaved = []
+        if self._lost:
+            lost, self._lost = self._lost, collections.Counter()
+            try:
+                await self.store.add_losses(lost)
+            except DATABASE_ERRORS:
+                self._lost += lost
+                raise
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -196,7 +212,7 @@ class Gateway:
         if self._background:
             await asyncio.wait(self._background, timeout=self.settings.model_timeout_s * 2)
         failures = 0
-        while self._unsaved or not self._queue.empty():
+        while self._unsaved or self._lost or not self._queue.empty():
             try:
                 await self.flush()
             except DATABASE_ERRORS:
@@ -230,7 +246,9 @@ def create_app(gateway: Gateway) -> FastAPI:
 
     app = FastAPI(title="canary-gateway", lifespan=lifespan)
     app.add_middleware(BodyLimit)
-    needs_key = [Depends(require_key(settings.user_api_key))]
+    handle_database_errors(app)
+    needs_user_key = [Depends(require_key(settings.user_api_key))]
+    needs_feedback_key = [Depends(require_key(settings.feedback_api_key))]
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
@@ -242,7 +260,7 @@ def create_app(gateway: Gateway) -> FastAPI:
             raise HTTPException(503, "routing not loaded yet")
         return {"status": "ready"}
 
-    @app.post("/v1/predict", dependencies=needs_key)
+    @app.post("/v1/predict", dependencies=needs_user_key)
     async def predict(request: PredictRequest) -> Answer:
         if not gateway.is_ready:
             raise HTTPException(503, "routing not loaded yet", {"Retry-After": "1"})
@@ -251,12 +269,9 @@ def create_app(gateway: Gateway) -> FastAPI:
             raise HTTPException(503, "no model could answer", {"Retry-After": "1"})
         return answer
 
-    @app.post("/v1/feedback", dependencies=needs_key)
+    @app.post("/v1/feedback", dependencies=needs_feedback_key)
     async def feedback(body: Feedback) -> dict[str, bool]:
-        try:
-            return {"recorded": await gateway.store.add_label(body.prediction_id, body.label)}
-        except DATABASE_ERRORS as error:
-            raise HTTPException(503, "label not saved, send it again", {"Retry-After": "1"}) from error
+        return {"recorded": await gateway.store.add_label(body.prediction_id, body.label)}
 
     return app
 

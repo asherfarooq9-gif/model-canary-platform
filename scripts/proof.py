@@ -22,7 +22,9 @@ from stacks import ROOT, KindStack, LocalStack, Stack
 
 from canary.features import Features
 
-POLICY = {"stages": [0, 10, 50], "min_stage_samples": 100}
+POLICY = {"stages": [0, 10, 50], "min_stage_samples": 100, "min_stage_labels": 100}
+# Without the shadow stage, which would often stop a bad model before it answers a single user.
+NO_SHADOW = {"stages": [10, 50]}
 CRASH_POLICY = {"stages": [50], "min_stage_samples": 100_000}  # never promoted, so it can only crash
 ACCEPT_ANYTHING = {"margin": 0.4}  # the control: a quality gate that no longer protects
 CONTROL_BREAKS = {"bad_model_rolled_back", "canary_crash_hidden_from_users"}
@@ -55,6 +57,9 @@ class Proof:
         self.users = httpx2.AsyncClient(
             base_url=stack.gateway, headers={"x-api-key": stack.user_key}, timeout=10
         )
+        self.outcomes = httpx2.AsyncClient(
+            base_url=stack.gateway, headers={"x-api-key": stack.feedback_key}, timeout=10
+        )
         self.admin = httpx2.AsyncClient(
             base_url=stack.controller, headers={"x-api-key": stack.admin_key}, timeout=10
         )
@@ -86,7 +91,7 @@ class Proof:
         for _ in range(3):
             try:
                 body = {"prediction_id": prediction_id, "label": label}
-                if (await self.users.post("/v1/feedback", json=body)).status_code == 200:
+                if (await self.outcomes.post("/v1/feedback", json=body)).status_code == 200:
                     return
             except httpx2.HTTPError:
                 await asyncio.sleep(0.5)
@@ -168,7 +173,7 @@ class Proof:
         scenarios = {}
         if not self.control:
             scenarios["good_model"] = await self.release("v2", POLICY)
-        bad_policy = POLICY | (ACCEPT_ANYTHING if self.control else {})
+        bad_policy = POLICY | NO_SHADOW | (ACCEPT_ANYTHING if self.control else {})
         scenarios["bad_model"] = await self.release("v3", bad_policy)
         try:
             scenarios["canary_crash"] = await self.release("v2", CRASH_POLICY, crash_after=100)

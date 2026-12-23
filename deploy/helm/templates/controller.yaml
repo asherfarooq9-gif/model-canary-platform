@@ -28,10 +28,8 @@ spec:
           args: ["canary.controller:from_env"]
           env:
             - { name: MODEL_URLS, value: {{ include "canary.modelUrls" . | quote }} }
-            - { name: INITIAL_STABLE, value: {{ .Values.initialStable | quote }} }
-            {{- range $key := list "DATABASE_URL" "ADMIN_API_KEY" }}
-            {{- include "canary.secretEnv" (dict "key" $key "secret" $.Values.existingSecret) | nindent 12 }}
-            {{- end }}
+            {{- include "canary.secretEnv" (dict "name" "DATABASE_URL" "key" "CONTROLLER_DATABASE_URL" "secret" .Values.existingSecret) | nindent 12 }}
+            {{- include "canary.secretEnv" (dict "key" "ADMIN_API_KEY" "secret" .Values.existingSecret) | nindent 12 }}
           resources: {{- toYaml .Values.controller.resources | nindent 12 }}
           {{- include "canary.appContainer" . | nindent 10 }}
       volumes:

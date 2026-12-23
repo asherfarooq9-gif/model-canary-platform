@@ -18,8 +18,8 @@ from pydantic import BaseModel, ConfigDict
 from canary.loops import repeat
 from canary.policy import Policy, decide
 from canary.settings import ControllerSettings
-from canary.store import DATABASE_ERRORS, Rollout, RolloutConflict, Store
-from canary.web import BodyLimit, metrics_server, require_key, setup_logging
+from canary.store import Rollout, RolloutConflict, Store
+from canary.web import BodyLimit, handle_database_errors, metrics_server, require_key, setup_logging
 
 log = logging.getLogger("controller")
 
@@ -47,6 +47,7 @@ class Controller:
         self.settings = settings
         self.store = store
         self.last_loop = time.monotonic()
+        self.is_ready = False
 
     async def tick(self) -> None:
         """One round. If it fails, no heartbeat is sent, so gateways drop the canary by themselves."""
@@ -56,26 +57,20 @@ class Controller:
             await self._judge(rollout)
         await self.store.beat()
         LAST_TICK.set_to_current_time()
+        self.is_ready = True
 
     async def _judge(self, rollout: Rollout) -> None:
         decision = decide(rollout.policy, rollout.stage, await self.store.evidence(rollout))
         EVIDENCE.labels("acceptable").set(decision.e_acceptable)
         EVIDENCE.labels("worse").set(decision.e_worse)
+        EVIDENCE.labels("reliable").set(decision.e_reliable)
+        EVIDENCE.labels("unreliable").set(decision.e_unreliable)
         PAIRS.set(decision.pairs)
         if decision.action == "hold" or not await self.store.apply(rollout, decision):
             return
         ACTIONS.labels(decision.action, decision.reason).inc()
         fields = {"rollout": rollout.id, "canary": rollout.canary_version, **asdict(decision)}
         log.info("release action", extra={"fields": fields})
-
-    async def prepare(self) -> None:
-        """Create the tables, waiting for a database that is still starting."""
-        while True:
-            try:
-                return await self.store.create_schema(self.settings.initial_stable)
-            except DATABASE_ERRORS as error:
-                log.warning("waiting for the database", extra={"fields": {"error": type(error).__name__}})
-                await asyncio.sleep(self.settings.tick_s)
 
 
 def _describe(rollout: Rollout) -> dict[str, Any]:
@@ -86,10 +81,8 @@ def create_app(controller: Controller) -> FastAPI:
     settings, store = controller.settings, controller.store
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         with metrics_server(settings.metrics_port):
-            await asyncio.wait_for(controller.prepare(), timeout=STUCK_AFTER_S)
-            app.state.is_ready = True
             stop = asyncio.Event()
             async with asyncio.TaskGroup() as loops:
                 loops.create_task(repeat(controller.tick, settings.tick_s, stop))
@@ -99,7 +92,7 @@ def create_app(controller: Controller) -> FastAPI:
 
     app = FastAPI(title="canary-controller", lifespan=lifespan)
     app.add_middleware(BodyLimit)
-    app.state.is_ready = False
+    handle_database_errors(app)
     needs_key = [Depends(require_key(settings.admin_api_key))]
 
     def known(version: str) -> str:
@@ -115,8 +108,8 @@ def create_app(controller: Controller) -> FastAPI:
 
     @app.get("/readyz")
     async def readyz() -> dict[str, str]:
-        if not app.state.is_ready:
-            raise HTTPException(503, "database not prepared")
+        if not controller.is_ready:
+            raise HTTPException(503, "no complete round yet")
         return {"status": "ready"}
 
     @app.post("/v1/rollouts", status_code=201, dependencies=needs_key)

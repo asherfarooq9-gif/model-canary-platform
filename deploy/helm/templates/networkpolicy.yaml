@@ -42,7 +42,6 @@ spec:
     - to:
         - podSelector: { matchLabels: { {{ $me }}, app.kubernetes.io/component: model } }
       ports: [{ port: http }]
-    {{- $dns }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -50,13 +49,11 @@ metadata:
   name: {{ .Release.Name }}-controller
 spec:
   podSelector: { matchLabels: { {{ $me }}, app.kubernetes.io/component: controller } }
-  policyTypes: [Ingress, Egress]
+  policyTypes: [Ingress]
   ingress:
     - from:
         - podSelector: { matchLabels: { canary/operator: "true" } }
       ports: [{ port: http }]
-  egress:
-    {{- $dns }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -66,7 +63,7 @@ spec:
   podSelector:
     matchLabels: { {{ $me }} }
     matchExpressions:
-      - { key: app.kubernetes.io/component, operator: In, values: [gateway, controller] }
+      - { key: app.kubernetes.io/component, operator: In, values: [gateway, controller, migrate] }
   policyTypes: [Egress]
   egress:
     - to:
@@ -76,6 +73,7 @@ spec:
         - ipBlock: { cidr: {{ .Values.networkPolicy.databaseCidr }} }
         {{- end }}
       ports: [{ port: 5432 }]
+    {{- $dns }}
 {{- if .Values.postgres.enabled }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -90,6 +88,6 @@ spec:
         - podSelector:
             matchLabels: { {{ $me }} }
             matchExpressions:
-              - { key: app.kubernetes.io/component, operator: In, values: [gateway, controller] }
+              - { key: app.kubernetes.io/component, operator: In, values: [gateway, controller, migrate] }
       ports: [{ port: 5432 }]
 {{- end }}

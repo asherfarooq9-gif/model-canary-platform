@@ -5,8 +5,8 @@ from typing import Any
 
 import httpx2
 import pytest
-from conftest import FEATURES, USER_KEY
-from pydantic import SecretStr
+from conftest import FEATURES, FEEDBACK_KEY, USER_KEY
+from pydantic import SecretStr, ValidationError
 from sqlalchemy.exc import OperationalError
 
 from canary.gateway import Gateway, create_app
@@ -15,6 +15,7 @@ from canary.policy import Policy
 from canary.settings import GatewaySettings
 from canary.store import Comparison, Store
 
+OUTCOMES = {"x-api-key": FEEDBACK_KEY}
 SHADOW = Policy(stages=(0, 10))
 CANARY = Policy(stages=(99,))  # nearly every user is on the canary
 
@@ -57,14 +58,15 @@ async def build(store: Store, models: FakeModels) -> AsyncIterator[Build]:
     clients = []
 
     def make(**overrides: Any) -> Gateway:
-        settings = GatewaySettings(
-            database_url="unused",
-            model_urls={"v1": "http://v1", "v2": "http://v2"},
-            user_api_key=SecretStr(USER_KEY),
-            metrics_port=0,
-            model_timeout_s=0.2,
-            **overrides,
-        )
+        defaults = {
+            "database_url": "unused",
+            "model_urls": {"v1": "http://v1", "v2": "http://v2"},
+            "user_api_key": SecretStr(USER_KEY),
+            "feedback_api_key": SecretStr(FEEDBACK_KEY),
+            "metrics_port": 0,
+            "model_timeout_s": 0.2,
+        }
+        settings = GatewaySettings(**(defaults | overrides))
         client = httpx2.AsyncClient(transport=httpx2.MockTransport(models))
         clients.append(client)
         return Gateway(settings, store, client)
@@ -179,7 +181,7 @@ async def test_canary_is_dropped_when_nobody_is_watching_it(
 async def test_shadow_calls_are_skipped_when_too_many_are_waiting(
     build: Build, store: Store, models: FakeModels
 ) -> None:
-    await store.start_rollout("v2", SHADOW)
+    rollout = await store.start_rollout("v2", SHADOW)
     models.broken["v2"] = "hangs"
     gateway = build(max_background=1)
     await gateway.refresh()
@@ -187,6 +189,7 @@ async def test_shadow_calls_are_skipped_when_too_many_are_waiting(
         assert await gateway.predict("u1", FEATURES) is not None
     assert models.calls.count("v2") == 1
     await gateway.drain()
+    assert (await store.evidence(rollout)).lost == 2  # the controller must know what it cannot see
 
 
 async def test_evidence_is_kept_while_the_database_is_down(
@@ -253,19 +256,40 @@ async def test_label_is_not_lost_silently_when_the_database_is_down(
         raise ConnectionRefusedError
 
     monkeypatch.setattr(store, "add_label", dead)
-    reply = await http.post("/v1/feedback", json={"prediction_id": "0" * 32, "label": 1})
+    reply = await http.post("/v1/feedback", json={"prediction_id": "0" * 32, "label": 1}, headers=OUTCOMES)
     assert (reply.status_code, reply.headers["retry-after"]) == (503, "1")
 
 
 async def test_a_full_queue_drops_evidence_and_not_requests(
     build: Build, store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    await store.start_rollout("v2", SHADOW)
+    rollout = await store.start_rollout("v2", SHADOW)
     gateway = build(max_queue=1)
     await gateway.refresh()
     for _ in range(3):
         assert await gateway.predict("u1", FEATURES) is not None
     assert len(await saved(gateway, monkeypatch)) == 1
+    assert (await store.evidence(rollout)).lost == 2
+
+
+async def test_the_count_of_losses_survives_a_database_error(
+    build: Build, store: Store, models: FakeModels, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rollout = await store.start_rollout("v2", SHADOW)
+    gateway = build(max_background=1)
+    await gateway.refresh()
+    models.broken["v2"] = "hangs"
+    for _ in range(2):
+        await gateway.predict("u1", FEATURES)
+    working = store.add_losses
+
+    async def dead(lost: dict[str, int]) -> None:
+        monkeypatch.setattr(store, "add_losses", working)
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(store, "add_losses", dead)
+    await gateway.drain()
+    assert (await store.evidence(rollout)).lost == 1
 
 
 @pytest.fixture
@@ -284,8 +308,20 @@ async def test_http_prediction_then_label(http: httpx2.AsyncClient) -> None:
     reply = await http.post("/v1/predict", json={"user_id": "u1", "features": FEATURES})
     assert reply.status_code == 200, reply.text
     feedback = {"prediction_id": reply.json()["prediction_id"], "label": 1}
-    assert (await http.post("/v1/feedback", json=feedback)).json() == {"recorded": True}
-    assert (await http.post("/v1/feedback", json=feedback)).json() == {"recorded": False}
+    assert (await http.post("/v1/feedback", json=feedback, headers=OUTCOMES)).json() == {"recorded": True}
+    assert (await http.post("/v1/feedback", json=feedback, headers=OUTCOMES)).json() == {"recorded": False}
+
+
+async def test_a_prediction_client_cannot_label_its_own_requests(http: httpx2.AsyncClient) -> None:
+    body = {"prediction_id": "0" * 32, "label": 1}
+    assert (await http.post("/v1/feedback", json=body)).status_code == 401
+    prediction = {"user_id": "u1", "features": FEATURES}
+    assert (await http.post("/v1/predict", json=prediction, headers=OUTCOMES)).status_code == 401
+
+
+def test_one_key_for_both_jobs_is_refused_at_startup(build: Build) -> None:
+    with pytest.raises(ValidationError, match="must differ"):
+        build(feedback_api_key=SecretStr(USER_KEY))
 
 
 async def test_http_needs_the_right_key(http: httpx2.AsyncClient) -> None:
@@ -304,7 +340,8 @@ async def test_http_needs_the_right_key(http: httpx2.AsyncClient) -> None:
     ],
 )
 async def test_http_rejects_bad_input(http: httpx2.AsyncClient, path: str, body: dict[str, Any]) -> None:
-    assert (await http.post(path, content=json.dumps(body))).status_code == 422
+    headers = OUTCOMES if path == "/v1/feedback" else {}
+    assert (await http.post(path, content=json.dumps(body), headers=headers)).status_code == 422
 
 
 async def test_http_says_503_when_no_model_can_answer(http: httpx2.AsyncClient, models: FakeModels) -> None:

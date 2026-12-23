@@ -39,6 +39,25 @@ async def test_repeats_do_not_count_twice(store: Store) -> None:
     assert evidence.cells == {(1, 0, 1): 1}
 
 
+async def test_labels_of_an_earlier_stage_do_not_count_for_the_next(store: Store) -> None:
+    rollout = await store.start_rollout("v2", POLICY)
+    await store.add_comparisons(
+        [row(rollout.id, 1), row(rollout.id, 2, stage=1), row(rollout.id, 3, stage=1)]
+    )
+    for number in (1, 2):
+        await store.add_label(f"{rollout.id}-{number}", 1)
+    assert await store.apply(rollout, ADVANCE)
+    evidence = await store.evidence(await store.get(rollout.id))
+    assert (evidence.requests, evidence.stage_labels, evidence.cells) == (3, 1, {(1, 0, 1): 2})
+
+
+async def test_lost_comparisons_are_added_up(store: Store) -> None:
+    rollout = await store.start_rollout("v2", POLICY)
+    await store.add_losses({rollout.id: 2})
+    await store.add_losses({rollout.id: 3})
+    assert (await store.evidence(rollout)).lost == 5
+
+
 async def test_failed_answers_count_as_errors_not_quality(store: Store) -> None:
     rollout = await store.start_rollout("v2", POLICY)
     rows = [row(rollout.id, n, canary_decision=None) for n in range(3)]
@@ -48,6 +67,7 @@ async def test_failed_answers_count_as_errors_not_quality(store: Store) -> None:
         await store.add_label(f"{rollout.id}-{number}", 1)
     evidence = await store.evidence(rollout)
     assert (evidence.excess_errors, evidence.excess_slow) == (2, 1)
+    assert (evidence.requests, evidence.canary_only_failed, evidence.stable_only_failed) == (5, 3, 1)
     assert evidence.cells == {(1, 0, 1): 1}
 
 
@@ -149,6 +169,8 @@ async def test_same_rules_hold_on_postgres(postgres: Store) -> None:
     for check in (
         test_repeats_do_not_count_twice,
         test_failed_answers_count_as_errors_not_quality,
+        test_labels_of_an_earlier_stage_do_not_count_for_the_next,
+        test_lost_comparisons_are_added_up,
         test_guardrail_only_looks_at_the_latest_requests,
         test_a_served_stage_counts_only_users_who_got_the_canary,
         test_promotion_switches_the_stable_version,

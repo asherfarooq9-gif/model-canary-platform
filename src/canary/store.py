@@ -7,7 +7,7 @@ operator cannot interleave.
 import json
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -72,6 +72,13 @@ labels = sa.Table(
     metadata,
     sa.Column("prediction_id", sa.String(64), primary_key=True),
     sa.Column("label", sa.Integer, sa.CheckConstraint("label IN (0, 1)"), nullable=False),
+)
+losses = sa.Table(
+    "losses",
+    metadata,
+    sa.Column("seq", Sequence64, primary_key=True),
+    sa.Column("rollout_id", sa.ForeignKey("rollouts.id"), nullable=False, index=True),
+    sa.Column("lost", sa.Integer, nullable=False),
 )
 
 
@@ -241,6 +248,13 @@ class Store:
         async with self._engine.begin() as conn:
             await conn.execute(query, [asdict(row) for row in rows])
 
+    async def add_losses(self, lost: Mapping[str, int]) -> None:
+        """How many comparisons were dropped, per rollout. A repeat after an error can only count too many."""
+        # A list, because a single row would ask the database to return its number, which needs read access.
+        async with self._engine.begin() as conn:
+            rows = [{"rollout_id": rollout_id, "lost": count} for rollout_id, count in lost.items()]
+            await conn.execute(losses.insert(), rows)
+
     async def add_label(self, prediction_id: str, label: int) -> bool:
         """The first label wins. Returns False for a repeat."""
         query = self._insert(labels).values(prediction_id=prediction_id, label=label)
@@ -251,26 +265,44 @@ class Store:
     async def evidence(self, rollout: Rollout) -> Evidence:
         table = comparisons.c
         mine = table.rollout_id == rollout.id
+        in_this_stage = sa.func.count().filter(table.stage == rollout.stage)
         cells = (
-            sa.select(labels.c.label, table.stable_decision, table.canary_decision, sa.func.count())
+            sa.select(
+                labels.c.label, table.stable_decision, table.canary_decision, sa.func.count(), in_this_stage
+            )
             .join(labels, labels.c.prediction_id == table.prediction_id)
             .where(mine, table.stable_decision.is_not(None), table.canary_decision.is_not(None))
             .group_by(labels.c.label, table.stable_decision, table.canary_decision)
         )
-        in_stage = [mine, table.stage == rollout.stage]
+        in_stage = [table.stage == rollout.stage]
         if rollout.weight:
             in_stage.append(table.served_canary)
-        samples = sa.select(sa.func.count()).select_from(comparisons).where(*in_stage)
+        stable_failed, canary_failed = table.stable_decision.is_(None), table.canary_decision.is_(None)
+        totals = sa.select(
+            sa.func.count(),
+            sa.func.count().filter(canary_failed & ~stable_failed),
+            sa.func.count().filter(stable_failed & ~canary_failed),
+            sa.func.count().filter(*in_stage),
+        ).where(mine)
+        lost = sa.select(sa.func.coalesce(sa.func.sum(losses.c.lost), 0)).where(
+            losses.c.rollout_id == rollout.id
+        )
         window = comparisons.select().where(mine).order_by(table.seq.desc())
         policy = rollout.policy
         latest = window.limit(max(policy.error_window, policy.latency_window))
         async with self._engine.connect() as conn:
             cell_rows = (await conn.execute(cells)).all()
-            stage_samples = (await conn.execute(samples)).scalar_one()
+            requests, canary_only, stable_only, stage_samples = (await conn.execute(totals)).one()
+            lost_count = (await conn.execute(lost)).scalar_one()
             recent = (await conn.execute(latest)).all()
         return Evidence(
             cells={(row[0], row[1], row[2]): row[3] for row in cell_rows},
+            requests=requests,
+            canary_only_failed=canary_only,
+            stable_only_failed=stable_only,
+            lost=lost_count,
             stage_samples=stage_samples,
+            stage_labels=sum(row[4] for row in cell_rows),
             excess_errors=sum(
                 (r.canary_decision is None) - (r.stable_decision is None)
                 for r in recent[: policy.error_window]

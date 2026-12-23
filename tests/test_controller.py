@@ -13,7 +13,7 @@ from canary.policy import Policy
 from canary.settings import ControllerSettings
 from canary.store import Comparison, Store
 
-FAST = Policy(stages=(0, 50), min_stage_samples=20)
+FAST = Policy(stages=(0, 50), min_stage_samples=20, min_stage_labels=20)
 
 
 @pytest.fixture
@@ -22,7 +22,6 @@ def controller(store: Store) -> Controller:
         database_url="unused",
         model_urls={"v1": "http://v1", "v2": "http://v2"},
         admin_api_key=SecretStr(ADMIN_KEY),
-        initial_stable="v1",
         metrics_port=0,
         tick_s=0.01,
     )
@@ -30,7 +29,7 @@ def controller(store: Store) -> Controller:
 
 
 async def traffic(
-    store: Store, stage: int, canary_decision: int | None, label: int, count: int = 200
+    store: Store, stage: int, canary_decision: int | None, label: int, count: int = 400
 ) -> None:
     rollout = (await store.routing()).rollout
     assert rollout
@@ -134,12 +133,48 @@ async def test_http_errors(http: httpx2.AsyncClient) -> None:
         assert (await http.request(method, path, headers={"x-api-key": "wrong"})).status_code == 401
 
 
+async def test_http_says_503_when_the_database_is_down(
+    http: httpx2.AsyncClient, store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def dead(*_: object) -> None:
+        raise OperationalError("select", {}, Exception("password=secret"))
+
+    for name in ("routing", "get", "start_rollout", "force_stable"):
+        monkeypatch.setattr(store, name, dead)
+    for method, path, body in (
+        ("GET", "/v1/status", None),
+        ("GET", "/v1/rollouts/x", None),
+        ("POST", "/v1/rollouts", {"canary": "v2"}),
+        ("PUT", "/v1/stable", {"version": "v2"}),
+    ):
+        reply = await http.request(method, path, json=body)
+        assert (reply.status_code, reply.headers["retry-after"]) == (503, "1"), path
+        assert "secret" not in reply.text
+
+
+async def test_not_ready_before_the_first_round(
+    controller: Controller, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def dead() -> None:
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(controller.store, "routing", dead)
+    app = create_app(controller)
+    transport = httpx2.ASGITransport(app=app)
+    async with (
+        app.router.lifespan_context(app),
+        httpx2.AsyncClient(transport=transport, base_url="http://ctl") as client,
+    ):
+        await asyncio.sleep(0.1)
+        assert (await client.get("/readyz")).status_code == 503
+
+
 async def test_health_reports_a_stuck_loop(controller: Controller) -> None:
     app = create_app(controller)
     async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://ctl") as client:
         controller.last_loop -= 1000
         assert (await client.get("/healthz")).status_code == 503
         async with app.router.lifespan_context(app):
-            await asyncio.sleep(0.05)
+            await asyncio.sleep(0.5)
             assert (await client.get("/healthz")).status_code == 200
             assert (await client.get("/readyz")).status_code == 200

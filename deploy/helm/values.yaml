@@ -4,8 +4,13 @@ image:
   tag: ""        # required: a commit SHA, or use digest
   digest: ""     # sha256:... wins over the tag
 
-# Must exist before installing. Keys: USER_API_KEY, ADMIN_API_KEY, DATABASE_URL (and POSTGRES_PASSWORD for the
-# bundled database). The chart never creates it, so no secret ends up in Helm values or release history.
+# Must exist before installing. Keys:
+#   USER_API_KEY, FEEDBACK_API_KEY, ADMIN_API_KEY
+#   OWNER_DATABASE_URL       creates the tables and the two users below, only used by the migrate job
+#   GATEWAY_DATABASE_URL     its user may read the routing and add evidence
+#   CONTROLLER_DATABASE_URL  its user may read evidence and change releases
+#   POSTGRES_PASSWORD        only for the bundled database
+# The chart never creates it, so no secret ends up in Helm values or release history.
 existingSecret: canary-secrets
 
 # Every version listed here is running. Promotion and rollback only change who receives traffic,

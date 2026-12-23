@@ -67,7 +67,7 @@ volumeMounts:
 {{- end }}
 
 {{- define "canary.secretEnv" -}}
-- name: {{ .key }}
+- name: {{ .name | default .key }}
   valueFrom:
     secretKeyRef: { name: {{ .secret }}, key: {{ .key }} }
 {{- end }}

@@ -18,6 +18,7 @@ FEATURES = {
     "payment_amounts": [0, 689, 0, 0, 0, 0],
 }
 USER_KEY = "test-user-key-0123456789"
+FEEDBACK_KEY = "test-feedback-key-0123456789"
 ADMIN_KEY = "test-admin-key-0123456789"
 
 

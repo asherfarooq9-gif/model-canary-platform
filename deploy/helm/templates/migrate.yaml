@@ -1,0 +1,31 @@
+{{- /* Not a Helm hook: with --wait, hooks run after the services are ready, and those need the tables first. */ -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-migrate-{{ .Release.Revision }}
+  labels: {{- include "canary.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: migrate
+    spec:
+      {{- include "canary.podSecurity" . | nindent 6 }}
+      serviceAccountName: {{ .Release.Name }}
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: {{ include "canary.image" . }}
+          imagePullPolicy: IfNotPresent
+          command: [python, -m, canary.migrate]
+          {{- include "canary.containerSecurity" . | nindent 10 }}
+          env:
+            - { name: INITIAL_STABLE, value: {{ .Values.initialStable | quote }} }
+            # Only this short job knows the owner of the tables. The services get weaker users.
+            {{- range $key := list "OWNER_DATABASE_URL" "GATEWAY_DATABASE_URL" "CONTROLLER_DATABASE_URL" }}
+            {{- include "canary.secretEnv" (dict "key" $key "secret" $.Values.existingSecret) | nindent 12 }}
+            {{- end }}
+          resources: {{- toYaml .Values.controller.resources | nindent 12 }}

@@ -125,7 +125,7 @@ jobs:
       - run: bash deploy/ci-tools.sh kind helm
       - name: Throwaway API keys
         run: |
-          for name in USER_API_KEY ADMIN_API_KEY; do
+          for name in USER_API_KEY FEEDBACK_API_KEY ADMIN_API_KEY; do
             value="$(openssl rand -hex 16)"
             echo "::add-mask::$value"
             echo "$name=$value" >> "$GITHUB_ENV"
@@ -134,6 +134,8 @@ jobs:
         run: bash deploy/kind/up.sh
       - name: Network policies are enforced
         run: bash deploy/kind/check-network.sh
+      - name: Services have only the database rights they need
+        run: bash deploy/kind/check-database.sh
       - name: Good canary promoted, bad and crashing canaries rolled back
         run: uv run python scripts/proof.py --stack kind --out out/kind.json
       - name: Same proof again, without any reset

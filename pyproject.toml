@@ -27,9 +27,7 @@ dev = [
     "pytest",
     "pytest-asyncio",
     "pytest-cov",
-    "pyyaml",
     "ruff",
-    "types-pyyaml",
 ]
 
 [build-system]

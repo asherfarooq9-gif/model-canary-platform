@@ -20,6 +20,7 @@ class Stack(Protocol):
     gateway: str
     controller: str
     user_key: str
+    feedback_key: str
     admin_key: str
 
     def kill_model(self) -> None: ...
@@ -45,7 +46,7 @@ class LocalStack:
     def __init__(self, fallback: bool) -> None:
         ports = {"v1": 18101, "v2": 18102, "v3": 18103}
         self.gateway, self.controller = "http://127.0.0.1:18100", "http://127.0.0.1:18109"
-        self.user_key, self.admin_key = secrets.token_hex(16), secrets.token_hex(16)
+        self.user_key, self.feedback_key, self.admin_key = (secrets.token_hex(16) for _ in range(3))
         self._ports = ports
         self._processes: dict[str, subprocess.Popen[bytes]] = {}
         folder = ROOT / "out/local"
@@ -55,14 +56,24 @@ class LocalStack:
             "DATABASE_URL": f"sqlite+aiosqlite:///{(folder / 'state.db').as_posix()}",
             "MODEL_URLS": json.dumps({name: f"http://127.0.0.1:{port}" for name, port in ports.items()}),
         }
+        owner = {"OWNER_DATABASE_URL": shared["DATABASE_URL"], "INITIAL_STABLE": "v1"}
+        subprocess.run(
+            [sys.executable, "-m", "canary.migrate"],
+            env=os.environ | owner,
+            cwd=ROOT,
+            check=True,
+            stderr=self._log,
+        )
         try:
             for name in ports:
                 self._start_model(name)
-            self._start(
-                "controller", 18109, shared | {"ADMIN_API_KEY": self.admin_key, "INITIAL_STABLE": "v1"}
-            )
+            self._start("controller", 18109, shared | {"ADMIN_API_KEY": self.admin_key})
             wait_ready(self.controller)
-            gateway_env = {"USER_API_KEY": self.user_key, "CANARY_FALLBACK_ENABLED": str(fallback)}
+            gateway_env = {
+                "USER_API_KEY": self.user_key,
+                "FEEDBACK_API_KEY": self.feedback_key,
+                "CANARY_FALLBACK_ENABLED": str(fallback),
+            }
             self._start("gateway", 18100, shared | gateway_env)
             for port in (*ports.values(), 18100):
                 wait_ready(f"http://127.0.0.1:{port}")
@@ -103,7 +114,9 @@ class KindStack:
 
     def __init__(self) -> None:
         self.gateway, self.controller = "http://127.0.0.1:30080", "http://127.0.0.1:18109"
-        self.user_key, self.admin_key = os.environ["USER_API_KEY"], os.environ["ADMIN_API_KEY"]
+        self.user_key, self.feedback_key, self.admin_key = (
+            os.environ[f"{name}_API_KEY"] for name in ("USER", "FEEDBACK", "ADMIN")
+        )
         self._forward = subprocess.Popen(
             ["kubectl", "-n", NAMESPACE, "port-forward", "service/canary-controller", "18109:80"],
             stdout=subprocess.DEVNULL,

@@ -7,11 +7,15 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from prometheus_client import start_http_server
 from pydantic import SecretStr
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from canary.store import DATABASE_ERRORS
+
+log = logging.getLogger("web")
 
 MAX_BODY_BYTES = 64 * 1024
 
@@ -43,6 +47,18 @@ class BodyLimit:
             return next(pending, None) or await receive()
 
         await self.app(scope, replay, send)
+
+
+async def _database_unavailable(request: Request, error: Exception) -> JSONResponse:
+    log.warning(
+        "database unavailable", extra={"fields": {"path": request.url.path, "error": type(error).__name__}}
+    )
+    return JSONResponse({"detail": "database unavailable, try again"}, 503, {"Retry-After": "1"})
+
+
+def handle_database_errors(app: FastAPI) -> None:
+    for error in DATABASE_ERRORS:
+        app.add_exception_handler(error, _database_unavailable)
 
 
 def require_key(expected: SecretStr) -> Callable[[str], None]:
