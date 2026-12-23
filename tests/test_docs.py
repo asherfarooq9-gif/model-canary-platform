@@ -28,6 +28,8 @@ def test_release_table_matches_the_kind_report() -> None:
     assert f"{crash['served_by_until_settled']['fallback']} users got the stable answer" in README
     served = kind["scenarios"]["bad_model"]["served_by_until_settled"]
     assert f"the bad model answered {served['canary']} of {sum(served.values())} user requests" in README
+    again = load("kind-second-run")["scenarios"]["bad_model"]["served_by_until_settled"]
+    assert f"answered {again['canary']} of {sum(again.values())} before it was stopped" in README
     good_p95, crash_p95 = (kind["scenarios"][n]["latency_ms"]["p95"] for n in ("good_model", "canary_crash"))
     assert f"{crash_p95} ms, against {good_p95} ms" in README
 

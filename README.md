@@ -6,18 +6,18 @@ Replacing a machine learning model is risky: a new model can crash, be slow, or 
 
 ## Measured result
 
-Three releases on a Kubernetes test cluster ([kind](https://kind.sigs.k8s.io/), one node) inside GitHub Actions, at 40 requests per second. Source: [CI run 51456403011](https://github.com/asherfarooq9-gif/model-canary-platform/actions/runs/51456403011), step "Good canary promoted, bad and crashing canaries rolled back", saved in [reports/kind.json](reports/kind.json).
+Three releases on a Kubernetes test cluster ([kind](https://kind.sigs.k8s.io/), one node) inside GitHub Actions, at 40 requests per second. Source: [CI run 51465226180](https://github.com/asherfarooq9-gif/model-canary-platform/actions/runs/51465226180), step "Good canary promoted, bad and crashing canaries rolled back", saved in [reports/kind.json](reports/kind.json).
 
 | Release | What the platform did | Seconds | Labelled requests used | Failed user requests |
 |---|---|---|---|---|
-| v2, a better model | promoted | 40.7 | 1554 | 0 of 1870 |
-| v3, a worse model | rolled back: `quality_worse` | 41.7 | 1579 | 0 of 1907 |
-| v2, killed while serving users | rolled back: `errors` | 13.0 | not needed | 0 of 760 |
+| v2, a better model | promoted | 35.7 | 1353 | 0 of 1668 |
+| v3, a worse model | rolled back: `quality_worse` | 43.9 | 1662 | 0 of 1997 |
+| v2, killed while serving users | rolled back: `errors` | 13.2 | not needed | 0 of 769 |
 
-- **"0 failed" does not mean "no harm".** Before its rollback, the bad model answered 366 of 1787 user requests, and some of those users got a worse decision. This release starts at 10% without the shadow stage, on purpose, so that the bad model really reaches users.
-- 41 users got the stable answer because the killed canary could not give one. They could wait up to 1 second longer: in that release the 95th percentile was 1003.0 ms, against 8.9 ms in the first one.
+- **"0 failed" does not mean "no harm".** From the start until 3 seconds after its rollback, the bad model answered 185 of 1877 user requests, with decisions that are worse on average. The second run was less lucky: the canary looked fine at first, moved up to 50%, and answered 1312 of 3693 before it was stopped. This release starts at 10% without the shadow stage, on purpose, so that the bad model really reaches users. The proof also asks for 100 requests and labels per stage instead of the default 200, to save time.
+- 51 users got the stable answer because the killed canary could not give one. They could wait up to 1 second longer: in that release the 95th percentile was 1004.5 ms, against 12.6 ms in the first one.
 - The same proof passes again without a reset: [reports/kind-second-run.json](reports/kind-second-run.json).
-- **Control.** With the quality limit opened wide and the fallback switched off, the bad model is promoted and 20 user requests fail: [reports/kind-control.json](reports/kind-control.json). The failed requests come from the killed canary without its fallback, not from the bad model: a worse model still answers, only badly. So the proof can fail, and it is these two protections that make it pass.
+- **Control.** With the quality limit opened wide and the fallback switched off, the bad model is promoted and 46 user requests fail: [reports/kind-control.json](reports/kind-control.json). The failed requests come from the killed canary without its fallback, not from the bad model: a worse model still answers, only badly. So the proof can fail, and it is these two protections that make it pass.
 
 What this proves: the whole loop works on Kubernetes with these three models. What it does not prove: behaviour with real users, with labels that are weeks late, on several machines, or under heavy load. Each scenario ran once per report, so the seconds vary from run to run.
 

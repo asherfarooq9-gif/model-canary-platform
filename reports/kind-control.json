@@ -1,7 +1,7 @@
 {
   "stack": "kind",
   "control": true,
-  "seed": 396892597,
+  "seed": 3369624153,
   "as_expected": true,
   "claims": {
     "bad_model_rolled_back": false,
@@ -15,25 +15,25 @@
       "canary": "v3",
       "status": "promoted",
       "reason": "quality_acceptable",
-      "seconds_to_decision": 38.1,
+      "seconds_to_decision": 24.9,
       "stable_afterwards": "v3",
-      "user_requests": 1764,
+      "user_requests": 1238,
       "failed_user_requests": 0,
       "statuses": {
-        "200": 1764
+        "200": 1238
       },
       "served_by_until_settled": {
-        "stable": 1414,
-        "canary": 230
+        "stable": 889,
+        "canary": 229
       },
       "versions_after_settling": {
         "v3": 120
       },
       "labels_lost": 0,
       "latency_ms": {
-        "p50": 4.7,
-        "p95": 8.4,
-        "p99": 12.5
+        "p50": 5.2,
+        "p95": 10.2,
+        "p99": 15.0
       },
       "requests_per_second": 40.0,
       "steps": [
@@ -43,23 +43,16 @@
         {
           "action": "advance",
           "reason": "stage_healthy",
-          "pairs": 109,
-          "mean_gain": -0.03211009174311927,
+          "pairs": 703,
+          "mean_gain": -0.018847795163584636,
           "stage": 0
-        },
-        {
-          "action": "advance",
-          "reason": "stage_healthy",
-          "pairs": 1207,
-          "mean_gain": -0.023612261806130904,
-          "stage": 1
         },
         {
           "action": "promote",
           "reason": "quality_acceptable",
-          "pairs": 1451,
-          "mean_gain": -0.02377670572019297,
-          "stage": 2
+          "pairs": 947,
+          "mean_gain": -0.01900739176346357,
+          "stage": 1
         }
       ]
     },
@@ -67,28 +60,28 @@
       "canary": "v2",
       "status": "rolled_back",
       "reason": "errors",
-      "seconds_to_decision": 12.1,
+      "seconds_to_decision": 13.2,
       "stable_afterwards": "v1",
-      "user_requests": 723,
-      "failed_user_requests": 20,
+      "user_requests": 767,
+      "failed_user_requests": 46,
       "statuses": {
-        "200": 703,
-        "503": 20
+        "200": 721,
+        "503": 46
       },
       "served_by_until_settled": {
-        "stable": 370,
-        "canary": 213
+        "stable": 400,
+        "canary": 201
       },
       "versions_after_settling": {
         "v1": 120
       },
       "labels_lost": 0,
       "latency_ms": {
-        "p50": 5.2,
-        "p95": 15.5,
-        "p99": 1004.5
+        "p50": 6.9,
+        "p95": 1004.2,
+        "p99": 1006.8
       },
-      "requests_per_second": 38.7,
+      "requests_per_second": 37.2,
       "steps": [
         {
           "action": "start"
@@ -96,8 +89,8 @@
         {
           "action": "rollback",
           "reason": "errors",
-          "pairs": 409,
-          "mean_gain": 0.028117359413202935,
+          "pairs": 436,
+          "mean_gain": 0.02408256880733945,
           "stage": 0
         }
       ]

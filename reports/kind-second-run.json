@@ -1,7 +1,7 @@
 {
   "stack": "kind",
   "control": false,
-  "seed": 804610829,
+  "seed": 2865348022,
   "as_expected": true,
   "claims": {
     "bad_model_rolled_back": true,
@@ -18,25 +18,25 @@
       "canary": "v2",
       "status": "promoted",
       "reason": "quality_acceptable",
-      "seconds_to_decision": 37.1,
+      "seconds_to_decision": 38.2,
       "stable_afterwards": "v2",
-      "user_requests": 1724,
+      "user_requests": 1769,
       "failed_user_requests": 0,
       "statuses": {
-        "200": 1724
+        "200": 1769
       },
       "served_by_until_settled": {
-        "stable": 1377,
-        "canary": 226
+        "stable": 1420,
+        "canary": 229
       },
       "versions_after_settling": {
-        "v2": 121
+        "v2": 120
       },
       "labels_lost": 0,
       "latency_ms": {
-        "p50": 4.9,
-        "p95": 8.4,
-        "p99": 12.3
+        "p50": 5.9,
+        "p95": 10.9,
+        "p99": 15.1
       },
       "requests_per_second": 40.0,
       "steps": [
@@ -46,22 +46,22 @@
         {
           "action": "advance",
           "reason": "stage_healthy",
-          "pairs": 83,
-          "mean_gain": 0.04216867469879518,
+          "pairs": 136,
+          "mean_gain": 0.027573529411764705,
           "stage": 0
         },
         {
           "action": "advance",
           "reason": "stage_healthy",
-          "pairs": 1178,
-          "mean_gain": 0.03353140916808149,
+          "pairs": 1237,
+          "mean_gain": 0.026879547291835084,
           "stage": 1
         },
         {
           "action": "promote",
           "reason": "quality_acceptable",
-          "pairs": 1422,
-          "mean_gain": 0.027777777777777776,
+          "pairs": 1482,
+          "mean_gain": 0.028846153846153848,
           "stage": 2
         }
       ]
@@ -70,25 +70,25 @@
       "canary": "v3",
       "status": "rolled_back",
       "reason": "quality_worse",
-      "seconds_to_decision": 21.3,
+      "seconds_to_decision": 89.3,
       "stable_afterwards": "v1",
-      "user_requests": 1094,
+      "user_requests": 3813,
       "failed_user_requests": 0,
       "statuses": {
-        "200": 1094
+        "200": 3813
       },
       "served_by_until_settled": {
-        "stable": 909,
-        "canary": 65
+        "stable": 2381,
+        "canary": 1312
       },
       "versions_after_settling": {
         "v1": 120
       },
       "labels_lost": 0,
       "latency_ms": {
-        "p50": 4.7,
-        "p95": 7.9,
-        "p99": 11.4
+        "p50": 5.2,
+        "p95": 9.4,
+        "p99": 13.9
       },
       "requests_per_second": 40.0,
       "steps": [
@@ -98,15 +98,15 @@
         {
           "action": "advance",
           "reason": "stage_healthy",
-          "pairs": 101,
-          "mean_gain": -0.054455445544554455,
+          "pairs": 1060,
+          "mean_gain": -0.007547169811320755,
           "stage": 0
         },
         {
           "action": "rollback",
           "reason": "quality_worse",
-          "pairs": 790,
-          "mean_gain": -0.05,
+          "pairs": 3473,
+          "mean_gain": -0.028289663115462136,
           "stage": 1
         }
       ]
@@ -115,26 +115,26 @@
       "canary": "v2",
       "status": "rolled_back",
       "reason": "errors",
-      "seconds_to_decision": 13.0,
+      "seconds_to_decision": 13.2,
       "stable_afterwards": "v1",
-      "user_requests": 759,
+      "user_requests": 768,
       "failed_user_requests": 0,
       "statuses": {
-        "200": 759
+        "200": 768
       },
       "served_by_until_settled": {
-        "stable": 366,
-        "canary": 219,
-        "fallback": 54
+        "stable": 393,
+        "canary": 210,
+        "fallback": 45
       },
       "versions_after_settling": {
         "v1": 120
       },
       "labels_lost": 0,
       "latency_ms": {
-        "p50": 4.8,
-        "p95": 1003.4,
-        "p99": 1005.4
+        "p50": 5.9,
+        "p95": 1003.7,
+        "p99": 1006.3
       },
       "requests_per_second": 40.0,
       "steps": [
@@ -144,8 +144,8 @@
         {
           "action": "rollback",
           "reason": "errors",
-          "pairs": 392,
-          "mean_gain": 0.02614795918367347,
+          "pairs": 431,
+          "mean_gain": 0.014501160092807424,
           "stage": 0
         }
       ]
