@@ -115,10 +115,12 @@ def replay(version: str, runs: int) -> dict[str, float]:
     return outcomes(counts)["ours"]
 
 
-def guardrail_false_alarms(runs: int, requests: int, bad_share: float, limit: int) -> float:
-    """Share of releases stopped although canary and stable fail equally often, checked at every request."""
+def guardrail_false_alarms(runs: int, requests: int, bad_share: float, window: int, limit: int) -> float:
+    """Share of releases stopped although canary and stable fail equally often, checked at every request.
+
+    Failures are independent here. Real slow answers come in bursts, so real false alarms are more frequent.
+    """
     rng = np.random.default_rng(SEED)
-    window = POLICY.guardrail_window
     canary, stable = (rng.random((runs, requests)) < bad_share for _ in range(2))
     total = np.pad(np.cumsum(canary.astype(int) - stable.astype(int), axis=1), ((0, 0), (window, 0)))
     excess = total[:, window:] - total[:, :-window]
@@ -146,10 +148,10 @@ def main() -> None:
         "guardrail_false_alarm_share": {
             "requests_per_release": requests,
             "errors_when_both_fail_0.5_percent": guardrail_false_alarms(
-                1000, requests, 0.005, POLICY.max_excess_errors
+                1000, requests, 0.005, POLICY.error_window, POLICY.max_excess_errors
             ),
             "latency_when_both_slow_5_percent": guardrail_false_alarms(
-                1000, requests, 0.05, POLICY.max_excess_slow
+                1000, requests, 0.05, POLICY.latency_window, POLICY.max_excess_slow
             ),
         },
     }

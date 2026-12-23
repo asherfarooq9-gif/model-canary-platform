@@ -262,7 +262,8 @@ class Store:
             in_stage.append(table.served_canary)
         samples = sa.select(sa.func.count()).select_from(comparisons).where(*in_stage)
         window = comparisons.select().where(mine).order_by(table.seq.desc())
-        latest = window.limit(rollout.policy.guardrail_window)
+        policy = rollout.policy
+        latest = window.limit(max(policy.error_window, policy.latency_window))
         async with self._engine.connect() as conn:
             cell_rows = (await conn.execute(cells)).all()
             stage_samples = (await conn.execute(samples)).scalar_one()
@@ -270,7 +271,10 @@ class Store:
         return Evidence(
             cells={(row[0], row[1], row[2]): row[3] for row in cell_rows},
             stage_samples=stage_samples,
-            excess_errors=sum((r.canary_decision is None) - (r.stable_decision is None) for r in recent),
-            excess_slow=sum(r.canary_slow - r.stable_slow for r in recent),
+            excess_errors=sum(
+                (r.canary_decision is None) - (r.stable_decision is None)
+                for r in recent[: policy.error_window]
+            ),
+            excess_slow=sum(r.canary_slow - r.stable_slow for r in recent[: policy.latency_window]),
             age_s=time.time() - rollout.started_at,
         )

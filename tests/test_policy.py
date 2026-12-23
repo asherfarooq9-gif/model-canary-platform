@@ -31,7 +31,7 @@ def test_last_stage_without_quality_proof_does_not_promote() -> None:
     [
         (Evidence(cells=WORSE), "quality_worse"),
         (Evidence(cells=BETTER, stage_samples=100, excess_errors=6), "errors"),
-        (Evidence(cells=BETTER, stage_samples=100, excess_slow=21), "latency"),
+        (Evidence(cells=BETTER, stage_samples=100, excess_slow=101), "latency"),
         (Evidence(cells=SAME, age_s=1801), "timed_out"),
         (Evidence(cells={(0, 1, 1): 5000}, stage_samples=9999), "inconclusive"),
     ],
@@ -43,7 +43,7 @@ def test_rollback_reasons(evidence: Evidence, reason: str) -> None:
 
 
 def test_guardrails_allow_a_few_failures() -> None:
-    assert decide(POLICY, 0, Evidence(cells=SAME, excess_errors=5, excess_slow=20)).action == "hold"
+    assert decide(POLICY, 0, Evidence(cells=SAME, excess_errors=5, excess_slow=100)).action == "hold"
 
 
 def test_a_missed_default_costs_more_than_a_false_alarm() -> None:

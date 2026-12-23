@@ -321,3 +321,17 @@ async def test_not_ready_until_the_routing_is_known(build: Build) -> None:
         async with app.router.lifespan_context(app):
             assert (await client.get("/readyz")).status_code == 200
             assert (await client.get("/healthz")).status_code == 200
+
+
+async def test_neither_model_is_always_asked_first(build: Build, store: Store, models: FakeModels) -> None:
+    """The second call waits a little longer on a busy gateway, which would make the canary look slow."""
+    await store.start_rollout("v2", SHADOW)
+    gateway = build()
+    await gateway.refresh()
+    first_asked = set()
+    for number in range(40):
+        models.calls.clear()
+        await gateway.predict(f"user-{number}", FEATURES)
+        first_asked.add(models.calls[0])
+        await gateway.drain()
+    assert first_asked == {"v1", "v2"}

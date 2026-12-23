@@ -121,8 +121,11 @@ class Gateway:
         if not serve_canary and len(self._background) >= self.settings.max_background:
             DROPPED.labels("busy").inc()
             return await self._ask_stable(stable, features), "stable"
-        stable_call = asyncio.create_task(self._call(stable, features))
-        canary_call = asyncio.create_task(self._call(rollout.canary_version, features))
+        versions = [stable, rollout.canary_version]
+        if int(prediction_id[-1], 16) % 2:  # random order, or the second model always looks a bit slower
+            versions.reverse()
+        calls = {version: asyncio.create_task(self._call(version, features)) for version in versions}
+        stable_call, canary_call = calls[stable], calls[rollout.canary_version]
         self._spawn(self._record(prediction_id, rollout, serve_canary, stable_call, canary_call))
         if serve_canary:
             reply = (await canary_call).reply

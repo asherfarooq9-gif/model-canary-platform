@@ -26,7 +26,7 @@ POLICY = {"stages": [0, 10, 50], "min_stage_samples": 100}
 CRASH_POLICY = {"stages": [50], "min_stage_samples": 100_000}  # never promoted, so it can only crash
 ACCEPT_ANYTHING = {"margin": 0.4}  # the control: a quality gate that no longer protects
 CONTROL_BREAKS = {"bad_model_rolled_back", "canary_crash_hidden_from_users"}
-WORKERS = 12
+REQUESTS_PER_SECOND = 40  # well below what the small test cluster can carry
 USERS = 3000
 LABEL_DELAY_S = 1.0
 SETTLE_S = 3.0  # gateways poll the routing every second
@@ -102,13 +102,16 @@ class Proof:
         path, begin = f"/v1/rollouts/{started.json()['id']}", time.monotonic()
         stop = asyncio.Event()
 
-        async def worker(feedback: asyncio.TaskGroup) -> None:
+        async def arrivals(group: asyncio.TaskGroup) -> None:
+            """Users arrive at a steady rate and do not wait for each other's answers."""
+            due = time.monotonic()
             while not stop.is_set():
-                await self.one_request(feedback)
+                group.create_task(self.one_request(group))
+                due += 1 / REQUESTS_PER_SECOND
+                await asyncio.sleep(max(0.0, due - time.monotonic()))
 
         async with asyncio.TaskGroup() as group:
-            for _ in range(WORKERS):
-                group.create_task(worker(group))
+            group.create_task(arrivals(group))
             try:
                 rollout = await self.watch(path, crash_after)
                 took = time.monotonic() - begin

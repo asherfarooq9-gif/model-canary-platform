@@ -27,9 +27,11 @@ class Policy(BaseModel):
     max_pairs: int = Field(default=10_000, ge=100)
     max_duration_s: Annotated[float, Field(gt=0)] = 1800
     slow_ms: float = Field(default=250, gt=0)
-    guardrail_window: int = Field(default=200, ge=10)
+    error_window: int = Field(default=200, ge=10)
     max_excess_errors: int = Field(default=5, ge=0)
-    max_excess_slow: int = Field(default=20, ge=0)
+    # Longer than the error window: one short pause makes many requests in a row slow.
+    latency_window: int = Field(default=1000, ge=10)
+    max_excess_slow: int = Field(default=100, ge=0)
 
     @field_validator("stages")
     @classmethod
@@ -43,8 +45,8 @@ class Policy(BaseModel):
 class Evidence:
     cells: Mapping[Cell, int] = field(default_factory=dict)  # labelled requests scored by both models
     stage_samples: int = 0
-    excess_errors: int = 0  # canary failures minus stable failures, last `guardrail_window` requests
-    excess_slow: int = 0
+    excess_errors: int = 0  # canary failures minus stable failures, last `error_window` requests
+    excess_slow: int = 0  # the same for slow answers, last `latency_window` requests
     age_s: float = 0.0
 
 

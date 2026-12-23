@@ -7,7 +7,7 @@ import pytest
 from canary.policy import Decision, Evidence, Policy
 from canary.store import Comparison, RolloutConflict, Store
 
-POLICY = Policy(stages=(0, 10), guardrail_window=10)
+POLICY = Policy(stages=(0, 10), error_window=10, latency_window=20)
 ADVANCE = Decision("advance", "stage_healthy", 0, 0.0, 0.0, 0.0)
 PROMOTE = Decision("promote", "quality_acceptable", 0, 0.0, 0.0, 0.0)
 ROLLBACK = Decision("rollback", "errors", 0, 0.0, 0.0, 0.0)
@@ -49,6 +49,16 @@ async def test_failed_answers_count_as_errors_not_quality(store: Store) -> None:
     evidence = await store.evidence(rollout)
     assert (evidence.excess_errors, evidence.excess_slow) == (2, 1)
     assert evidence.cells == {(1, 0, 1): 1}
+
+
+async def test_latency_is_judged_over_a_longer_window_than_errors(store: Store) -> None:
+    """A pause of a second or two makes many requests in a row slow. That alone must not end a release."""
+    rollout = await store.start_rollout("v2", POLICY)
+    await store.add_comparisons([row(rollout.id, n, canary_slow=True) for n in range(5)])
+    await store.add_comparisons([row(rollout.id, n) for n in range(5, 20)])
+    assert (await store.evidence(rollout)).excess_slow == 5
+    await store.add_comparisons([row(rollout.id, n) for n in range(20, 25)])
+    assert (await store.evidence(rollout)).excess_slow == 0
 
 
 async def test_guardrail_only_looks_at_the_latest_requests(store: Store) -> None:
