@@ -93,22 +93,19 @@ jobs:
         working-directory: deploy/terraform
         run: |
           terraform fmt -check -diff
-          terraform init -backend=false -input=false
+          terraform init -backend=false -input=false -lockfile=readonly
           terraform validate
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with: { name: terraform-lock, path: deploy/terraform/.terraform.lock.hcl, include-hidden-files: true }
       - name: tflint
         working-directory: deploy/terraform
         run: tflint --init && tflint
         env: { GITHUB_TOKEN: "${{ github.token }}" }
-      - name: Policy scan of Terraform and the rendered chart
-        run: |
-          uvx checkov@3.4.16 --config-file deploy/checkov.yaml -d deploy/terraform --framework terraform
-          uvx checkov@3.4.16 --config-file deploy/checkov.yaml -f out/production.yaml --framework kubernetes
+      - name: Policy scan of Terraform
+        run: uvx checkov@3.4.16 --config-file deploy/checkov.yaml -d deploy/terraform --framework terraform
+      - name: Policy scan of the rendered chart
+        if: ${{ !cancelled() }}
+        run: uvx checkov@3.4.16 --config-file deploy/checkov.yaml -f out/production.yaml --framework kubernetes
 
   end-to-end:
-    needs: [lint, test, infrastructure]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
