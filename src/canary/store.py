@@ -244,16 +244,16 @@ class Store:
             await conn.execute(platform.update().values(stable_version=version))
 
     async def add_comparisons(self, rows: Sequence[Comparison]) -> None:
-        query = self._insert(comparisons).on_conflict_do_nothing()
+        # inline(): do not ask for the new row number back, because the gateway may not read this table.
+        query = self._insert(comparisons).on_conflict_do_nothing().inline()
         async with self._engine.begin() as conn:
             await conn.execute(query, [asdict(row) for row in rows])
 
     async def add_losses(self, lost: Mapping[str, int]) -> None:
         """How many comparisons were dropped, per rollout. A repeat after an error can only count too many."""
-        # A list, because a single row would ask the database to return its number, which needs read access.
         async with self._engine.begin() as conn:
             rows = [{"rollout_id": rollout_id, "lost": count} for rollout_id, count in lost.items()]
-            await conn.execute(losses.insert(), rows)
+            await conn.execute(losses.insert().inline(), rows)
 
     async def add_label(self, prediction_id: str, label: int) -> bool:
         """The first label wins. Returns False for a repeat."""
