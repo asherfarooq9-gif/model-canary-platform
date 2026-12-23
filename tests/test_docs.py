@@ -26,6 +26,8 @@ def test_release_table_matches_the_kind_report() -> None:
         assert f"| {release['seconds_to_decision']} | {labels} | {failed} of {total} |" in README
     crash = kind["scenarios"]["canary_crash"]
     assert f"{crash['served_by_until_settled']['fallback']} users got the stable answer" in README
+    served = kind["scenarios"]["bad_model"]["served_by_until_settled"]
+    assert f"the bad model answered {served['canary']} of {sum(served.values())} user requests" in README
     good_p95, crash_p95 = (kind["scenarios"][n]["latency_ms"]["p95"] for n in ("good_model", "canary_crash"))
     assert f"{crash_p95} ms, against {good_p95} ms" in README
 
@@ -55,12 +57,26 @@ def test_simulation_numbers_match_the_report() -> None:
     assert f"as v2 needs {better['median_labels']:.0f}" in README
 
 
+def test_failure_numbers_match_the_report() -> None:
+    failing = load("simulation")["failing_canary"]
+    two, one, tenth = (
+        f"{failing[name]['without_the_error_window']['promoted'] * 100:.2f}%"
+        for name in ("fails_2_percent", "just_unacceptable_1_percent", "fails_0.1_percent")
+    )
+    assert f"it was promoted in {two} of the simulated releases" in README
+    assert f"exactly on the limit, in {one}; at 0.1%, in {tenth}." in README
+    assert f"in {load('simulation')['settings']['runs']} simulated releases" in README
+
+
 def test_documented_defaults_are_the_real_ones() -> None:
     policy = Policy()
     assert f"more than {policy.max_excess_errors} extra failures" in README
     assert f"last {policy.error_window} requests" in README
     slow = f"more than {policy.max_excess_slow} extra answers slower than {policy.slow_ms:.0f} ms"
     assert f"{slow}, last {policy.latency_window} requests" in README
+    assert f"{policy.min_stage_samples} requests *and* {policy.min_stage_labels} known outcomes" in README
+    assert f"at most {policy.max_lost_share:.0%} of the comparisons may be missing" in README
+    assert f"fails over {policy.max_extra_failure_rate:.0%} more often" in README
     assert f"no proof after {policy.max_pairs:,} labels or {policy.max_duration_s / 60:.0f} minutes" in README
 
 

@@ -1,8 +1,9 @@
 {
   "settings": {
-    "runs": 4000,
+    "runs": 2000,
     "alpha": 0.05,
     "margin": 0.01,
+    "max_extra_failure_rate": 0.01,
     "max_labels": 10000,
     "look_every": 50,
     "seed": 7
@@ -18,12 +19,13 @@
       "ours": {
         "promoted": 0.0,
         "rolled_back_worse": 1.0,
+        "rolled_back_failures": 0.0,
         "undecided": 0.0,
         "median_labels": 900.0
       },
       "naive_peeking": {
-        "promoted": 0.032,
-        "rolled_back_worse": 0.968,
+        "promoted": 0.0375,
+        "rolled_back_worse": 0.9625,
         "undecided": 0.0,
         "median_labels": 250.0
       },
@@ -36,41 +38,43 @@
     },
     "just_unacceptable": {
       "ours": {
-        "promoted": 0.0192,
-        "rolled_back_worse": 0.0198,
-        "undecided": 0.961,
+        "promoted": 0.0135,
+        "rolled_back_worse": 0.0165,
+        "rolled_back_failures": 0.0,
+        "undecided": 0.97,
         "median_labels": 10000.0
       },
       "naive_peeking": {
-        "promoted": 0.3595,
-        "rolled_back_worse": 0.313,
-        "undecided": 0.3275,
-        "median_labels": 1700.0
+        "promoted": 0.3555,
+        "rolled_back_worse": 0.3175,
+        "undecided": 0.327,
+        "median_labels": 1725.0
       },
       "one_look": {
-        "promoted": 0.0565,
-        "rolled_back_worse": 0.0558,
-        "undecided": 0.8878,
+        "promoted": 0.053,
+        "rolled_back_worse": 0.0515,
+        "undecided": 0.8955,
         "median_labels": 10000.0
       }
     },
     "same_quality": {
       "ours": {
-        "promoted": 0.8858,
-        "rolled_back_worse": 0.0013,
-        "undecided": 0.113,
-        "median_labels": 4600.0
+        "promoted": 0.885,
+        "rolled_back_worse": 0.0005,
+        "rolled_back_failures": 0.0,
+        "undecided": 0.1145,
+        "median_labels": 4850.0
       },
       "naive_peeking": {
-        "promoted": 0.9237,
-        "rolled_back_worse": 0.0727,
+        "promoted": 0.9415,
+        "rolled_back_worse": 0.055,
         "undecided": 0.0035,
-        "median_labels": 550.0
+        "median_labels": 600.0
       },
       "one_look": {
-        "promoted": 0.988,
+        "promoted": 0.9875,
         "rolled_back_worse": 0.0,
-        "undecided": 0.012,
+        "undecided": 0.0125,
         "median_labels": 10000.0
       }
     },
@@ -78,12 +82,13 @@
       "ours": {
         "promoted": 1.0,
         "rolled_back_worse": 0.0,
+        "rolled_back_failures": 0.0,
         "undecided": 0.0,
-        "median_labels": 450.0
+        "median_labels": 2600.0
       },
       "naive_peeking": {
-        "promoted": 0.9942,
-        "rolled_back_worse": 0.0057,
+        "promoted": 0.9935,
+        "rolled_back_worse": 0.0065,
         "undecided": 0.0,
         "median_labels": 150.0
       },
@@ -95,18 +100,70 @@
       }
     }
   },
+  "failing_canary": {
+    "fails_2_percent": {
+      "all_checks": {
+        "promoted": 0.0,
+        "rolled_back_worse": 0.0,
+        "rolled_back_failures": 1.0,
+        "undecided": 0.0,
+        "median_labels": 441.0
+      },
+      "without_the_error_window": {
+        "promoted": 0.0,
+        "rolled_back_worse": 0.0,
+        "rolled_back_failures": 1.0,
+        "undecided": 0.0,
+        "median_labels": 1100.0
+      }
+    },
+    "just_unacceptable_1_percent": {
+      "all_checks": {
+        "promoted": 0.01,
+        "rolled_back_worse": 0.0,
+        "rolled_back_failures": 0.827,
+        "undecided": 0.163,
+        "median_labels": 3832.5
+      },
+      "without_the_error_window": {
+        "promoted": 0.01,
+        "rolled_back_worse": 0.0,
+        "rolled_back_failures": 0.0195,
+        "undecided": 0.9705,
+        "median_labels": 9900.0
+      }
+    },
+    "fails_0.1_percent": {
+      "all_checks": {
+        "promoted": 1.0,
+        "rolled_back_worse": 0.0,
+        "rolled_back_failures": 0.0,
+        "undecided": 0.0,
+        "median_labels": 2598.0
+      },
+      "without_the_error_window": {
+        "promoted": 1.0,
+        "rolled_back_worse": 0.0,
+        "rolled_back_failures": 0.0,
+        "undecided": 0.0,
+        "median_labels": 2598.0
+      }
+    }
+  },
   "holdout_in_random_order": {
     "v2": {
       "runs": 1000,
       "promoted": 1.0,
       "rolled_back_worse": 0.0,
+      "rolled_back_failures": 0.0,
       "undecided": 0.0,
-      "median_labels": 500.0
+      "median_labels": 2600.0
     },
     "v3": {
       "runs": 1000,
       "promoted": 0.0,
       "rolled_back_worse": 1.0,
+      "rolled_back_failures": 0.0,
       "undecided": 0.0,
       "median_labels": 1750.0
     }

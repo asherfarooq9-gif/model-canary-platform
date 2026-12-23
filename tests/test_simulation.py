@@ -5,6 +5,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from canary.policy import Decision, Evidence, Policy
+
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import simulate  # noqa: E402
@@ -16,7 +18,28 @@ def result() -> dict[str, dict[str, dict[str, float]]]:
 
 
 def test_our_rule_keeps_its_promise_at_the_worst_case(result: dict) -> None:
-    assert result["just_unacceptable"]["ours"]["promoted"] <= simulate.POLICY.alpha + 0.03
+    assert result["just_unacceptable"]["ours"]["promoted"] <= simulate.POLICY.alpha
+
+
+def test_control_the_simulation_runs_the_shipped_decision(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Loosen the quality gate in the shipped code: the promise must then visibly break."""
+    shipped = simulate.decide
+
+    def broken(policy: Policy, stage: int, evidence: Evidence) -> Decision:
+        return shipped(policy.model_copy(update={"margin": 0.03}), stage, evidence)
+
+    monkeypatch.setattr(simulate, "decide", broken)
+    counts = simulate.simulated_gains(-simulate.POLICY.margin, runs=50)
+    assert simulate.releases(counts)["promoted"] > 0.5
+
+
+def test_a_canary_failing_two_percent_of_the_time_is_not_promoted() -> None:
+    result = simulate.failing_canaries(runs=100)
+    assert result["fails_2_percent"]["without_the_error_window"]["promoted"] <= simulate.POLICY.alpha
+    assert (
+        result["just_unacceptable_1_percent"]["without_the_error_window"]["promoted"] <= simulate.POLICY.alpha
+    )
+    assert result["fails_0.1_percent"]["all_checks"]["promoted"] > 0.9
 
 
 def test_control_the_naive_rule_breaks_it(result: dict) -> None:
