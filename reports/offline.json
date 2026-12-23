@@ -1,0 +1,31 @@
+{
+  "train_rows": 15000,
+  "holdout_rows": 15000,
+  "models": {
+    "v1": {
+      "note": "logistic regression, cost-based cutoff",
+      "cutoff": 0.2,
+      "cost_per_decision": 0.149,
+      "accuracy": 0.6019,
+      "roc_auc": 0.722,
+      "share_flagged": 0.4901
+    },
+    "v2": {
+      "note": "gradient boosting, cost-based cutoff",
+      "cutoff": 0.2,
+      "cost_per_decision": 0.1229,
+      "accuracy": 0.7379,
+      "roc_auc": 0.7798,
+      "share_flagged": 0.333
+    },
+    "v3": {
+      "note": "v1 shipped with the library's default cutoff of 0.5 (the planted mistake)",
+      "cutoff": 0.5,
+      "cost_per_decision": 0.1817,
+      "accuracy": 0.8041,
+      "roc_auc": 0.722,
+      "share_flagged": 0.0657
+    }
+  },
+  "default_rate": 0.2238
+}

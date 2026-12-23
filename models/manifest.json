@@ -1,0 +1,20 @@
+{
+  "v1": {
+    "file": "v1.joblib",
+    "sha256": "50d46e0c6e03d7da2ea38671198c5293f3b371299f024f1b9a36f3327e15f7b2",
+    "cutoff": 0.2,
+    "note": "logistic regression, cost-based cutoff"
+  },
+  "v2": {
+    "file": "v2.joblib",
+    "sha256": "1aa8a68495bffac9e299d9f3a1ff240dbfb9e589eb7d6a27f5479d74072c3537",
+    "cutoff": 0.2,
+    "note": "gradient boosting, cost-based cutoff"
+  },
+  "v3": {
+    "file": "v3.joblib",
+    "sha256": "50d46e0c6e03d7da2ea38671198c5293f3b371299f024f1b9a36f3327e15f7b2",
+    "cutoff": 0.5,
+    "note": "v1 shipped with the library's default cutoff of 0.5 (the planted mistake)"
+  }
+}
