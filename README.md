@@ -4,6 +4,25 @@ Replacing a machine learning model is risky: a new model can crash, be slow, or 
 
 **What is real and what is simulated.** The customers and outcomes are real: 30,000 credit card clients, of whom some missed their next payment. User ids and traffic are simulated, and each true outcome is sent back after 1 second instead of a month. Nothing here was ever deployed to a cloud.
 
+## Status
+
+**What I ran:**
+
+- Lint, type check, tests (also on PostgreSQL), a dependency security check, and a scan for secrets.
+- The whole release loop on a one-node Kubernetes test cluster in GitHub Actions, with a control run that must fail.
+- Helm lint, Terraform validate, and policy scans of both.
+
+**What I did not run:**
+
+- The AWS setup was checked but never applied. Nothing runs in any cloud.
+- No automatic scaling, no several nodes, no managed database.
+- No slow canary on the cluster. That case is only in unit tests.
+
+**What still needs real data or real keys:**
+
+- Real traffic and real outcomes, which arrive weeks late. Both are simulated here.
+- An AWS account and a database before any real deployment.
+
 ## Measured result
 
 Three releases on a Kubernetes test cluster ([kind](https://kind.sigs.k8s.io/), one node) inside GitHub Actions, at 40 requests per second. Source: [CI run 51465226180](https://github.com/asherfarooq9-gif/model-canary-platform/actions/runs/51465226180), step "Good canary promoted, bad and crashing canaries rolled back", saved in [reports/kind.json](reports/kind.json).
